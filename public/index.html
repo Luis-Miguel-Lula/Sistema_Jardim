@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jardim Verde | Gestão</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="topo-conteudo">
+      <div>
+        <p class="sobre-titulo">GESTÃO E CONTROLE</p>
+        <h1>🌱 Jardim Verde</h1>
+        <p class="subtitulo">Gerenciamento de plantas, equipe e estoque</p>
+      </div>
+      <span class="status"><i></i> Sistema de gestão</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="secao">
+      <div class="titulo-secao">
+        <div><p class="sobre-titulo">VISÃO GERAL</p><h2>Resumo do estoque</h2></div>
+        <button class="botao-secundario" id="atualizarBtn" type="button">↻ Atualizar</button>
+      </div>
+      <div class="resumos">
+        <article class="resumo"><span>Entradas acumuladas</span><strong id="totalEntradas">0</strong></article>
+        <article class="resumo"><span>Saídas acumuladas</span><strong id="totalSaidas">0</strong></article>
+        <article class="resumo destaque"><span>Estoque atual</span><strong id="estoqueAtual">0</strong></article>
+        <article class="resumo"><span>Cadastros de plantas</span><strong id="totalPlantas">0</strong></article>
+      </div>
+      <div class="barra-area">
+        <div class="barra-legenda"><span>Entradas x saídas</span><span id="resumoMovimentos">Sem movimentações</span></div>
+        <div class="barra-fundo"><div id="barraEntradas" class="barra-entrada"></div><div id="barraSaidas" class="barra-saida"></div></div>
+        <div class="legenda"><span><i class="bolinha entrada"></i> Entradas</span><span><i class="bolinha saida"></i> Saídas</span></div>
+      </div>
+    </section>
+
+    <section class="secao">
+      <div class="titulo-secao"><div><p class="sobre-titulo">NOVO REGISTRO</p><h2>Cadastrar planta</h2></div></div>
+      <form id="formPlanta" class="formulario">
+        <div class="campo"><label for="especie">Nome da espécie *</label><input id="especie" name="especie" type="text" placeholder="Ex.: Girassol" required maxlength="120"></div>
+        <div class="campo"><label for="quantidade">Quantidade inicial *</label><input id="quantidade" name="quantidade" type="number" min="1" step="1" placeholder="Ex.: 20" required></div>
+        <div class="campo"><label for="localizacao">Localização *</label><input id="localizacao" name="localizacao" type="text" placeholder="Ex.: Jardim principal" required maxlength="180"></div>
+        <div class="campo"><label for="funcionario">Funcionário responsável *</label><input id="funcionario" name="funcionario" type="text" placeholder="Digite o nome do funcionário" required maxlength="120"></div>
+        <div class="campo campo-largo"><label for="foto">Foto da planta (opcional)</label><input id="foto" name="foto" type="file" accept="image/jpeg,image/png,image/webp"><small>JPG, PNG ou WEBP. Até 5 MB. Você pode deixar em branco.</small><div class="preview-area"><img id="previewFoto" alt="Prévia da foto" hidden></div></div>
+        <div class="campo campo-largo"><label for="observacoes">Observações (opcional)</label><textarea id="observacoes" name="observacoes" rows="2" placeholder="Informações adicionais sobre a planta"></textarea></div>
+        <div class="acoes campo-largo"><button class="botao-principal" type="submit" id="salvarPlanta">Cadastrar planta</button><span id="mensagemPlanta" class="mensagem" role="status"></span></div>
+      </form>
+    </section>
+
+    <section class="secao">
+      <div class="titulo-secao"><div><p class="sobre-titulo">INVENTÁRIO</p><h2>Plantas cadastradas</h2></div><a class="botao-secundario link-botao" href="/api/relatorio.csv">⇩ Exportar CSV</a></div>
+      <div class="filtros"><input id="buscaPlantas" type="search" placeholder="Pesquisar por espécie ou localização..."><button id="limparBusca" class="botao-secundario" type="button">Limpar</button></div>
+      <div id="listaPlantas" class="grade-plantas"><p class="vazio">Carregando plantas...</p></div>
+    </section>
+
+    <section class="secao">
+      <div class="titulo-secao"><div><p class="sobre-titulo">CONTROLE DE ESTOQUE</p><h2>Registrar movimentação</h2></div></div>
+      <form id="formMovimentacao" class="formulario">
+        <div class="campo campo-largo"><label for="plantaMov">Planta *</label><select id="plantaMov" name="id_planta" required><option value="">Carregando plantas...</option></select></div>
+        <div class="campo"><label for="tipoMov">Tipo *</label><select id="tipoMov" name="tipo" required><option value="Entrada">Entrada</option><option value="Saida">Saída</option></select></div>
+        <div class="campo"><label for="qtdMov">Quantidade *</label><input id="qtdMov" name="quantidade" type="number" min="1" step="1" required></div>
+        <div class="campo"><label for="funcMov">Funcionário responsável *</label><input id="funcMov" name="funcionario" type="text" placeholder="Nome do funcionário" required></div>
+        <div class="campo"><label for="motivoMov">Motivo (opcional)</label><input id="motivoMov" name="motivo" type="text" placeholder="Ex.: Reposição, doação..."></div>
+        <div class="acoes campo-largo"><button class="botao-principal" type="submit" id="salvarMov">Registrar movimentação</button><span id="mensagemMov" class="mensagem" role="status"></span></div>
+      </form>
+    </section>
+
+    <section class="secao">
+      <div class="titulo-secao"><div><p class="sobre-titulo">ACOMPANHAMENTO</p><h2>Histórico de movimentações</h2></div></div>
+      <div class="tabela-responsiva"><table><thead><tr><th>Data</th><th>Espécie</th><th>Tipo</th><th>Quantidade</th><th>Funcionário</th><th>Motivo</th></tr></thead><tbody id="historico"><tr><td colspan="6">Carregando...</td></tr></tbody></table></div>
+    </section>
+    <p class="rodape">Jardim Verde · Controle de plantas e estoque</p>
+  </main>
+
+  <dialog id="editarDialog">
+    <form id="formEditar" method="dialog" class="formulario">
+      <div class="titulo-secao campo-largo"><h2>Editar cadastro</h2><button type="button" id="fecharEditar" class="fechar">×</button></div>
+      <input type="hidden" id="editarId">
+      <div class="campo campo-largo"><label for="editarEspecie">Espécie</label><input id="editarEspecie" required></div>
+      <div class="campo campo-largo"><label for="editarLocalizacao">Localização</label><input id="editarLocalizacao" required></div>
+      <div class="campo campo-largo"><label for="editarObservacoes">Observações</label><textarea id="editarObservacoes" rows="3"></textarea></div>
+      <div class="acoes campo-largo"><button class="botao-principal" type="submit">Salvar alterações</button><span id="mensagemEditar" class="mensagem"></span></div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
