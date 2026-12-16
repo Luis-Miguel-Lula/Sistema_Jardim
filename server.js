@@ -5,6 +5,7 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
+const ExcelJS = require("exceljs");
 
 dotenv.config();
 
@@ -32,20 +33,22 @@ app.use("/uploads", express.static(uploadsDir));
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, uploadsDir),
+
   filename: (_req, file, cb) => {
-    const extByMime = {
+    const extensions = {
       "image/jpeg": ".jpg",
       "image/png": ".png",
       "image/webp": ".webp",
     };
 
-    cb(null, `${crypto.randomUUID()}${extByMime[file.mimetype] || ""}`);
+    cb(null, `${crypto.randomUUID()}${extensions[file.mimetype] || ""}`);
   },
 });
 
 const upload = multer({
   storage,
   limits: { fileSize: 5 * 1024 * 1024 },
+
   fileFilter: (_req, file, cb) => {
     const allowed = ["image/jpeg", "image/png", "image/webp"];
 
@@ -58,24 +61,23 @@ const upload = multer({
 });
 
 function asyncRoute(handler) {
-  return (req, res, next) =>
+  return (req, res, next) => {
     Promise.resolve(handler(req, res, next)).catch(next);
+  };
 }
 
-// Remove foto somente quando um arquivo realmente foi enviado.
 function removeUploadedFile(file) {
-  if (!file || !file.path) return;
+  if (!file || path) return;
 
   try {
     if (fs.existsSync(file.path)) {
       fs.unlinkSync(file.path);
     }
-  } catch (err) {
-    console.error("Erro ao remover foto temporária:", err.message);
+  } catch (error) {
+    console.error("Erro ao remover foto:", error.message);
   }
 }
 
-// Procura ou cadastra uma espécie.
 async function findOrCreateSpecies(conn, name) {
   const [rows] = await conn.query(
     "SELECT id_especie FROM especies WHERE nome = ?",
@@ -85,14 +87,14 @@ async function findOrCreateSpecies(conn, name) {
   if (rows.length) return rows[0].id_especie;
 
   const [result] = await conn.query(
-    "INSERT INTO especies (nome, descricao, origem) VALUES (?, ?, ?)",
+    `INSERT INTO especies (nome, descricao, origem)
+     VALUES (?, ?, ?)`,
     [name, "Cadastrada pelo sistema", "Cadastro"],
   );
 
   return result.insertId;
 }
 
-// Procura ou cadastra um funcionário.
 async function findOrCreateEmployee(conn, name) {
   const [rows] = await conn.query(
     "SELECT id_funcionario FROM funcionarios WHERE nome = ?",
@@ -102,14 +104,18 @@ async function findOrCreateEmployee(conn, name) {
   if (rows.length) return rows[0].id_funcionario;
 
   const [result] = await conn.query(
-    "INSERT INTO funcionarios (nome, cargo) VALUES (?, ?)",
+    `INSERT INTO funcionarios (nome, cargo)
+     VALUES (?, ?)`,
     [name, "Não informado"],
   );
 
   return result.insertId;
 }
 
-// Verifica conexão com o banco.
+// ==================================================
+// CONEXÃO
+// ==================================================
+
 app.get(
   "/api/health",
   asyncRoute(async (_req, res) => {
@@ -117,79 +123,118 @@ app.get(
 
     res.json({
       ok: true,
-      message: "Servidor conectado ao MySQL.",
+      mensagem: "Servidor conectado ao MySQL.",
     });
   }),
 );
 
-// Dashboard.
+// ==================================================
+// DASHBOARD
+// ==================================================
+
 app.get(
   "/api/dashboard",
   asyncRoute(async (_req, res) => {
     const [[totals]] = await pool.query(`
-      SELECT
-        COALESCE(SUM(CASE WHEN tipo = 'Entrada' THEN quantidade ELSE 0 END), 0) AS entradas,
-        COALESCE(SUM(CASE WHEN tipo = 'Saida' THEN quantidade ELSE 0 END), 0) AS saidas
-      FROM movimentacoes
-    `);
+    SELECT
+      COALESCE(SUM(
+        CASE WHEN tipo = 'Entrada'
+        THEN quantidade ELSE 0 END
+      ), 0) AS entradas,
+
+      COALESCE(SUM(
+        CASE WHEN tipo = 'Saida'
+        THEN quantidade ELSE 0 END
+      ), 0) AS saidas
+
+    FROM movimentacoes
+  `);
 
     const [[plantCount]] = await pool.query(
-      "SELECT COUNT(*) AS total_plantas FROM plantas",
+      "SELECT COUNT(*) AS total FROM plantas",
     );
 
     const [[speciesCount]] = await pool.query(
-      "SELECT COUNT(*) AS total_especies FROM especies",
+      "SELECT COUNT(*) AS total FROM especies",
     );
 
+    const [[employeeCount]] = await pool.query(
+      "SELECT COUNT(*) AS total FROM funcionarios",
+    );
+
+    const entradas = Number(totals.entradas);
+    const saidas = Number(totals.saidas);
+
     res.json({
-      entradas: Number(totals.entradas),
-      saidas: Number(totals.saidas),
-      estoque: Number(totals.entradas) - Number(totals.saidas),
-      totalPlantas: Number(plantCount.total_plantas),
-      totalEspecies: Number(speciesCount.total_especies),
+      entradas,
+      saidas,
+      estoque: entradas - saidas,
+      totalPlantas: Number(plantCount.total),
+      totalEspecies: Number(speciesCount.total),
+      totalFuncionarios: Number(employeeCount.total),
     });
   }),
 );
 
-// Listagem e pesquisa de plantas.
+// ==================================================
+// PLANTAS
+// ==================================================
+
 app.get(
   "/api/plantas",
   asyncRoute(async (req, res) => {
-    const search = String(req.query.busca || "").trim();
+    const busca = String(req.query.busca || "").trim();
+
     const params = [];
     let where = "";
 
-    if (search) {
+    if (busca) {
       where = "WHERE e.nome LIKE ? OR p.localizacao LIKE ?";
-      params.push(`%${search}%`, `%${search}%`);
+      params.push(`%${busca}%`, `%${busca}%`);
     }
 
     const [rows] = await pool.query(
       `
-      SELECT
-        p.id_planta,
-        p.id_especie,
-        e.nome AS especie,
-        p.localizacao,
-        p.data_cadastro,
-        p.foto_url,
-        p.observacoes,
-        COALESCE(SUM(CASE WHEN m.tipo = 'Entrada' THEN m.quantidade ELSE 0 END), 0)
-        - COALESCE(SUM(CASE WHEN m.tipo = 'Saida' THEN m.quantidade ELSE 0 END), 0) AS estoque
-      FROM plantas p
-      INNER JOIN especies e ON e.id_especie = p.id_especie
-      LEFT JOIN movimentacoes m ON m.id_planta = p.id_planta
-      ${where}
-      GROUP BY
-        p.id_planta,
-        p.id_especie,
-        e.nome,
-        p.localizacao,
-        p.data_cadastro,
-        p.foto_url,
-        p.observacoes
-      ORDER BY p.id_planta DESC
-      `,
+    SELECT
+      p.id_planta,
+      p.id_especie,
+      e.nome AS especie,
+      p.localizacao,
+      p.data_cadastro,
+      p.foto_url,
+      p.observacoes,
+
+      COALESCE(SUM(
+        CASE WHEN m.tipo = 'Entrada'
+        THEN m.quantidade ELSE 0 END
+      ), 0)
+      -
+      COALESCE(SUM(
+        CASE WHEN m.tipo = 'Saida'
+        THEN m.quantidade ELSE 0 END
+      ), 0) AS estoque
+
+    FROM plantas p
+
+    INNER JOIN especies e
+      ON e.id_especie = p.id_especie
+
+    LEFT JOIN movimentacoes m
+      ON m.id_planta = p.id_planta
+
+    ${where}
+
+    GROUP BY
+      p.id_planta,
+      p.id_especie,
+      e.nome,
+      p.localizacao,
+      p.data_cadastro,
+      p.foto_url,
+      p.observacoes
+
+    ORDER BY p.id_planta DESC
+  `,
       params,
     );
 
@@ -197,18 +242,23 @@ app.get(
   }),
 );
 
-// Cadastro de plantas.
+// CADASTRAR PLANTA
+
 app.post(
   "/api/plantas",
+
   (req, res, next) => {
     upload.single("foto")(req, res, (err) => {
       if (err) {
-        return res.status(400).json({ erro: err.message });
+        return res.status(400).json({
+          erro: err.message,
+        });
       }
 
       next();
     });
   },
+
   asyncRoute(async (req, res) => {
     const especie = String(req.body.especie || "").trim();
     const funcionario = String(req.body.funcionario || "").trim();
@@ -226,7 +276,7 @@ app.post(
       removeUploadedFile(req.file);
 
       return res.status(400).json({
-        erro: "Informe espécie, quantidade inteira maior que zero, localização e funcionário.",
+        erro: "Preencha espécie, funcionário, localização e quantidade válida.",
       });
     }
 
@@ -245,17 +295,16 @@ app.post(
         INSERT INTO plantas
           (id_especie, localizacao, data_cadastro, foto_url, observacoes)
         VALUES (?, ?, CURDATE(), ?, ?)
-        `,
+      `,
         [idEspecie, localizacao, fotoUrl, observacoes || null],
       );
 
-      // Registro inicial com data automática.
       await conn.query(
         `
         INSERT INTO movimentacoes
           (id_planta, id_funcionario, tipo, quantidade, motivo, data_movimentacao)
         VALUES (?, ?, 'Entrada', ?, 'Estoque inicial', NOW())
-        `,
+      `,
         [plant.insertId, idFuncionario, quantidade],
       );
 
@@ -265,17 +314,18 @@ app.post(
         mensagem: "Planta cadastrada com sucesso!",
         id_planta: plant.insertId,
       });
-    } catch (err) {
+    } catch (error) {
       await conn.rollback();
       removeUploadedFile(req.file);
-      throw err;
+      throw error;
     } finally {
       conn.release();
     }
   }),
 );
 
-// Edição de plantas.
+// EDITAR PLANTA
+
 app.put(
   "/api/plantas/:id",
   asyncRoute(async (req, res) => {
@@ -299,10 +349,12 @@ app.put(
 
       const [result] = await conn.query(
         `
-        UPDATE plantas
-        SET id_especie = ?, localizacao = ?, observacoes = ?
-        WHERE id_planta = ?
-        `,
+      UPDATE plantas
+      SET id_especie = ?,
+          localizacao = ?,
+          observacoes = ?
+      WHERE id_planta = ?
+    `,
         [idEspecie, localizacao, observacoes || null, id],
       );
 
@@ -319,16 +371,17 @@ app.put(
       res.json({
         mensagem: "Cadastro atualizado com sucesso.",
       });
-    } catch (err) {
+    } catch (error) {
       await conn.rollback();
-      throw err;
+      throw error;
     } finally {
       conn.release();
     }
   }),
 );
 
-// Exclusão de plantas.
+// EXCLUIR PLANTA
+
 app.delete(
   "/api/plantas/:id",
   asyncRoute(async (req, res) => {
@@ -354,15 +407,14 @@ app.delete(
 
       if (Number(movements.total) > 0) {
         return res.status(400).json({
-          erro: "Este cadastro possui movimentações no histórico. Não pode ser excluído para preservar o controle do estoque.",
+          erro: "Esta planta possui movimentações. Não pode ser excluída para preservar o histórico.",
         });
       }
 
       await conn.query("DELETE FROM plantas WHERE id_planta = ?", [id]);
 
       if (plant.foto_url) {
-        const fileName = path.basename(plant.foto_url);
-        const filePath = path.join(uploadsDir, fileName);
+        const filePath = path.join(uploadsDir, path.basename(plant.foto_url));
 
         if (fs.existsSync(filePath)) {
           fs.unlinkSync(filePath);
@@ -370,7 +422,7 @@ app.delete(
       }
 
       res.json({
-        mensagem: "Cadastro excluído.",
+        mensagem: "Planta excluída com sucesso.",
       });
     } finally {
       conn.release();
@@ -378,7 +430,10 @@ app.delete(
   }),
 );
 
-// Registro de entradas e saídas.
+// ==================================================
+// MOVIMENTAÇÕES E ESTOQUE
+// ==================================================
+
 app.post(
   "/api/movimentacoes",
   asyncRoute(async (req, res) => {
@@ -417,12 +472,19 @@ app.post(
 
       const [[stock]] = await conn.query(
         `
-        SELECT
-          COALESCE(SUM(CASE WHEN tipo = 'Entrada' THEN quantidade ELSE 0 END), 0)
-          - COALESCE(SUM(CASE WHEN tipo = 'Saida' THEN quantidade ELSE 0 END), 0) AS saldo
-        FROM movimentacoes
-        WHERE id_planta = ?
-        `,
+      SELECT
+        COALESCE(SUM(
+          CASE WHEN tipo = 'Entrada'
+          THEN quantidade ELSE 0 END
+        ), 0)
+        -
+        COALESCE(SUM(
+          CASE WHEN tipo = 'Saida'
+          THEN quantidade ELSE 0 END
+        ), 0) AS saldo
+      FROM movimentacoes
+      WHERE id_planta = ?
+    `,
         [idPlanta],
       );
 
@@ -434,13 +496,12 @@ app.post(
 
       const idFuncionario = await findOrCreateEmployee(conn, funcionario);
 
-      // Movimentação com data automática.
       await conn.query(
         `
-        INSERT INTO movimentacoes
-          (id_planta, id_funcionario, tipo, quantidade, motivo, data_movimentacao)
-        VALUES (?, ?, ?, ?, ?, NOW())
-        `,
+      INSERT INTO movimentacoes
+        (id_planta, id_funcionario, tipo, quantidade, motivo, data_movimentacao)
+      VALUES (?, ?, ?, ?, ?, NOW())
+    `,
         [idPlanta, idFuncionario, tipo, quantidade, motivo || null],
       );
 
@@ -449,107 +510,449 @@ app.post(
       res.status(201).json({
         mensagem: `${tipo} registrada com sucesso!`,
       });
-    } catch (err) {
+    } catch (error) {
       await conn.rollback();
-      throw err;
+      throw error;
     } finally {
       conn.release();
     }
   }),
 );
 
-// Histórico de movimentações.
+// HISTÓRICO COM FILTROS
+
 app.get(
   "/api/movimentacoes",
-  asyncRoute(async (_req, res) => {
-    const [rows] = await pool.query(`
-      SELECT
-        m.id_movimentacao,
-        m.tipo,
-        m.quantidade,
-        m.data_movimentacao,
-        m.motivo,
-        e.nome AS especie,
-        p.localizacao,
-        f.nome AS funcionario
-      FROM movimentacoes m
-      INNER JOIN plantas p ON p.id_planta = m.id_planta
-      INNER JOIN especies e ON e.id_especie = p.id_especie
-      INNER JOIN funcionarios f ON f.id_funcionario = m.id_funcionario
-      ORDER BY m.data_movimentacao DESC, m.id_movimentacao DESC
-      LIMIT 200
-    `);
+  asyncRoute(async (req, res) => {
+    const inicio = String(req.query.inicio || "").trim();
+    const fim = String(req.query.fim || "").trim();
+    const tipo = String(req.query.tipo || "").trim();
+    const busca = String(req.query.busca || "").trim();
+
+    const conditions = [];
+    const params = [];
+
+    if (inicio && /^\d{4}-\d{2}-\d{2}$/.test(inicio)) {
+      conditions.push("DATE(m.data_movimentacao) >= ?");
+      params.push(inicio);
+    }
+
+    if (fim && /^\d{4}-\d{2}-\d{2}$/.test(fim)) {
+      conditions.push("DATE(m.data_movimentacao) <= ?");
+      params.push(fim);
+    }
+
+    if (["Entrada", "Saida"].includes(tipo)) {
+      conditions.push("m.tipo = ?");
+      params.push(tipo);
+    }
+
+    if (busca) {
+      conditions.push(
+        "(e.nome LIKE ? OR f.nome LIKE ? OR p.localizacao LIKE ?)",
+      );
+
+      params.push(`%${busca}%`, `%${busca}%`, `%${busca}%`);
+    }
+
+    const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+
+    const [rows] = await pool.query(
+      `
+    SELECT
+      m.id_movimentacao,
+      m.tipo,
+      m.quantidade,
+      m.data_movimentacao,
+      m.motivo,
+      e.nome AS especie,
+      p.localizacao,
+      f.nome AS funcionario
+
+    FROM movimentacoes m
+
+    INNER JOIN plantas p
+      ON p.id_planta = m.id_planta
+
+    INNER JOIN especies e
+      ON e.id_especie = p.id_especie
+
+    INNER JOIN funcionarios f
+      ON f.id_funcionario = m.id_funcionario
+
+    ${where}
+
+    ORDER BY
+      m.data_movimentacao DESC,
+      m.id_movimentacao DESC
+  `,
+      params,
+    );
 
     res.json(rows);
   }),
 );
 
-// Relatório CSV.
+// ==================================================
+// FUNCIONÁRIOS
+// ==================================================
+
 app.get(
-  "/api/relatorio.csv",
+  "/api/funcionarios",
   asyncRoute(async (_req, res) => {
     const [rows] = await pool.query(`
-      SELECT
-        e.nome AS especie,
-        p.localizacao,
-        COALESCE(SUM(CASE WHEN m.tipo = 'Entrada' THEN m.quantidade ELSE 0 END), 0)
-        - COALESCE(SUM(CASE WHEN m.tipo = 'Saida' THEN m.quantidade ELSE 0 END), 0) AS estoque
-      FROM plantas p
-      INNER JOIN especies e ON e.id_especie = p.id_especie
-      LEFT JOIN movimentacoes m ON m.id_planta = p.id_planta
-      GROUP BY p.id_planta, e.nome, p.localizacao
-      ORDER BY e.nome
-    `);
+    SELECT
+      f.id_funcionario,
+      f.nome,
+      f.cargo,
+      f.telefone,
+      COUNT(m.id_movimentacao) AS total_movimentacoes
 
-    const escapeCsv = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+    FROM funcionarios f
 
-    const csv = [
-      ["Espécie", "Localização", "Estoque"],
-      ...rows.map((row) => [row.especie, row.localizacao, row.estoque]),
-    ]
-      .map((line) => line.map(escapeCsv).join(";"))
-      .join("\r\n");
+    LEFT JOIN movimentacoes m
+      ON m.id_funcionario = f.id_funcionario
 
-    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    GROUP BY
+      f.id_funcionario,
+      f.nome,
+      f.cargo,
+      f.telefone
 
-    res.setHeader(
-      "Content-Disposition",
-      'attachment; filename="relatorio-jardim.csv"',
-    );
+    ORDER BY f.nome
+  `);
 
-    res.send("\uFEFF" + csv);
+    res.json(rows);
   }),
 );
 
-// Tratamento de erros.
+app.post(
+  "/api/funcionarios",
+  asyncRoute(async (req, res) => {
+    const nome = String(req.body.nome || "").trim();
+    const cargo = String(req.body.cargo || "").trim();
+    const telefone = String(req.body.telefone || "").trim();
+
+    if (!nome) {
+      return res.status(400).json({
+        erro: "Informe o nome do funcionário.",
+      });
+    }
+
+    const [existing] = await pool.query(
+      "SELECT id_funcionario FROM funcionarios WHERE nome = ?",
+      [nome],
+    );
+
+    if (existing.length) {
+      return res.status(409).json({
+        erro: "Já existe um funcionário com esse nome.",
+      });
+    }
+
+    const [result] = await pool.query(
+      `
+    INSERT INTO funcionarios (nome, cargo, telefone)
+    VALUES (?, ?, ?)
+  `,
+      [nome, cargo || "Não informado", telefone || null],
+    );
+
+    res.status(201).json({
+      mensagem: "Funcionário cadastrado com sucesso!",
+      id_funcionario: result.insertId,
+    });
+  }),
+);
+
+// ==================================================
+// ESPÉCIES
+// ==================================================
+
+app.get(
+  "/api/especies",
+  asyncRoute(async (_req, res) => {
+    const [rows] = await pool.query(`
+    SELECT
+      e.id_especie,
+      e.nome,
+      e.descricao,
+      e.origem,
+      COUNT(DISTINCT p.id_planta) AS total_cadastros
+
+    FROM especies e
+
+    LEFT JOIN plantas p
+      ON p.id_especie = e.id_especie
+
+    GROUP BY
+      e.id_especie,
+      e.nome,
+      e.descricao,
+      e.origem
+
+    ORDER BY e.nome
+  `);
+
+    res.json(rows);
+  }),
+);
+
+app.post(
+  "/api/especies",
+  asyncRoute(async (req, res) => {
+    const nome = String(req.body.nome || "").trim();
+    const descricao = String(req.body.descricao || "").trim();
+
+    if (!nome) {
+      return res.status(400).json({
+        erro: "Informe o nome da espécie.",
+      });
+    }
+
+    const [existing] = await pool.query(
+      "SELECT id_especie FROM especies WHERE nome = ?",
+      [nome],
+    );
+
+    if (existing.length) {
+      return res.status(409).json({
+        erro: "Essa espécie já está cadastrada.",
+      });
+    }
+
+    const [result] = await pool.query(
+      `
+    INSERT INTO especies (nome, descricao, origem)
+    VALUES (?, ?, ?)
+  `,
+      [nome, descricao || "Cadastrada pelo sistema", "Cadastro"],
+    );
+
+    res.status(201).json({
+      mensagem: "Espécie cadastrada com sucesso!",
+      id_especie: result.insertId,
+    });
+  }),
+);
+
+// ==================================================
+// RELATÓRIO EXCEL
+// ==================================================
+
+app.get(
+  "/api/relatorio.xlsx",
+  asyncRoute(async (req, res) => {
+    const inicio = String(req.query.inicio || "").trim();
+    const fim = String(req.query.fim || "").trim();
+    const tipo = String(req.query.tipo || "").trim();
+
+    const conditions = [];
+    const params = [];
+
+    if (inicio && /^\d{4}-\d{2}-\d{2}$/.test(inicio)) {
+      conditions.push("DATE(m.data_movimentacao) >= ?");
+      params.push(inicio);
+    }
+
+    if (fim && /^\d{4}-\d{2}-\d{2}$/.test(fim)) {
+      conditions.push("DATE(m.data_movimentacao) <= ?");
+      params.push(fim);
+    }
+
+    if (["Entrada", "Saida"].includes(tipo)) {
+      conditions.push("m.tipo = ?");
+      params.push(tipo);
+    }
+
+    const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+
+    const [movimentacoes] = await pool.query(
+      `
+    SELECT
+      m.id_movimentacao,
+      m.data_movimentacao,
+      e.nome AS especie,
+      p.localizacao,
+      m.tipo,
+      m.quantidade,
+      f.nome AS funcionario,
+      m.motivo
+
+    FROM movimentacoes m
+
+    INNER JOIN plantas p
+      ON p.id_planta = m.id_planta
+
+    INNER JOIN especies e
+      ON e.id_especie = p.id_especie
+
+    INNER JOIN funcionarios f
+      ON f.id_funcionario = m.id_funcionario
+
+    ${where}
+
+    ORDER BY m.data_movimentacao DESC
+  `,
+      params,
+    );
+
+    const [plantas] = await pool.query(`
+    SELECT
+      e.nome AS especie,
+      p.localizacao,
+
+      COALESCE(SUM(
+        CASE WHEN m.tipo = 'Entrada'
+        THEN m.quantidade ELSE 0 END
+      ), 0)
+      -
+      COALESCE(SUM(
+        CASE WHEN m.tipo = 'Saida'
+        THEN m.quantidade ELSE 0 END
+      ), 0) AS estoque
+
+    FROM plantas p
+
+    INNER JOIN especies e
+      ON e.id_especie = p.id_especie
+
+    LEFT JOIN movimentacoes m
+      ON m.id_planta = p.id_planta
+
+    GROUP BY p.id_planta, e.nome, p.localizacao
+
+    ORDER BY e.nome
+  `);
+
+    const workbook = new ExcelJS.Workbook();
+
+    workbook.creator = "Jardim Verde";
+    workbook.created = new Date();
+
+    // ABA 1: MOVIMENTAÇÕES
+    const sheet = workbook.addWorksheet("Movimentações");
+
+    sheet.columns = [
+      { header: "Código", key: "id", width: 12 },
+      { header: "Data", key: "data", width: 22 },
+      { header: "Espécie", key: "especie", width: 25 },
+      { header: "Localização", key: "localizacao", width: 25 },
+      { header: "Tipo", key: "tipo", width: 16 },
+      { header: "Quantidade", key: "quantidade", width: 15 },
+      { header: "Funcionário", key: "funcionario", width: 25 },
+      { header: "Motivo", key: "motivo", width: 30 },
+    ];
+
+    movimentacoes.forEach((item) => {
+      sheet.addRow({
+        id: item.id_movimentacao,
+        data: item.data_movimentacao,
+        especie: item.especie,
+        localizacao: item.localizacao,
+        tipo: item.tipo,
+        quantidade: Number(item.quantidade),
+        funcionario: item.funcionario,
+        motivo: item.motivo || "-",
+      });
+    });
+
+    // ABA 2: ESTOQUE
+    const stockSheet = workbook.addWorksheet("Estoque");
+
+    stockSheet.columns = [
+      { header: "Espécie", key: "especie", width: 28 },
+      { header: "Localização", key: "localizacao", width: 30 },
+      { header: "Estoque atual", key: "estoque", width: 18 },
+    ];
+
+    plantas.forEach((item) => {
+      stockSheet.addRow({
+        especie: item.especie,
+        localizacao: item.localizacao,
+        estoque: Number(item.estoque),
+      });
+    });
+
+    // FORMATAÇÃO DOS CABEÇALHOS
+    [sheet, stockSheet].forEach((worksheet) => {
+      worksheet.getRow(1).font = {
+        bold: true,
+        color: { argb: "FFFFFFFF" },
+      };
+
+      worksheet.getRow(1).fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FF246B3E" },
+      };
+
+      worksheet.getRow(1).alignment = {
+        vertical: "middle",
+        horizontal: "center",
+      };
+
+      worksheet.views = [{ state: "frozen", ySplit: 1 }];
+
+      worksheet.autoFilter = {
+        from: "A1",
+        to: `${String.fromCharCode(64 + worksheet.columnCount)}1`,
+      };
+    });
+
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="relatorio-jardim.xlsx"',
+    );
+
+    await workbook.xlsx.write(res);
+    res.end();
+  }),
+);
+
+// ==================================================
+// ERROS
+// ==================================================
+
 app.use((err, _req, res, _next) => {
   console.error("ERRO NO SERVIDOR:", err);
+
+  if (res.headersSent) return;
 
   res.status(500).json({
     erro: err.sqlMessage || err.message || "Erro interno.",
   });
 });
 
-// Verifica e ajusta a estrutura do banco.
+// ==================================================
+// ESTRUTURA DO BANCO
+// ==================================================
+
 async function ensureDatabaseStructure() {
-  const [columns] = await pool.query(
-    `
+  const [columns] = await pool.query(`
     SELECT COLUMN_NAME
     FROM INFORMATION_SCHEMA.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE()
       AND TABLE_NAME = 'plantas'
       AND COLUMN_NAME = 'observacoes'
-    `,
-  );
+  `);
 
-  if (columns.length === 0) {
+  if (!columns.length) {
     await pool.query("ALTER TABLE plantas ADD COLUMN observacoes TEXT NULL");
 
-    console.log("Coluna observacoes adicionada à tabela plantas.");
+    console.log("Coluna observacoes adicionada.");
   }
 }
 
-// Inicialização do servidor.
+// ==================================================
+// INICIAR SERVIDOR
+// ==================================================
+
 async function start() {
   try {
     await pool.query("SELECT 1");
@@ -562,21 +965,14 @@ async function start() {
       console.log(`Sistema Jardim: http://localhost:${PORT}`);
     });
 
-    server.on("error", (err) => {
-      if (err.code === "EADDRINUSE") {
-        console.error(
-          `A porta ${PORT} já está em uso. Feche a outra execução do sistema.`,
-        );
-      } else {
-        console.error("Erro ao iniciar o servidor:", err);
-      }
-
+    server.on("error", (error) => {
+      console.error("Erro ao iniciar servidor:", error.message);
       process.exit(1);
     });
-  } catch (err) {
+  } catch (error) {
     console.error(
-      "Não foi possível iniciar o sistema:",
-      err.sqlMessage || err.message,
+      "Não foi possível iniciar:",
+      error.sqlMessage || error.message,
     );
 
     process.exit(1);
