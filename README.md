@@ -1,60 +1,219 @@
-# Sistema Jardim Verde
+# 🌿 Jardim Verde — Sistema de Gerenciamento
 
-Sistema web de gerenciamento de plantas e estoque com Node.js, Express e MySQL.
+Sistema web desenvolvido para facilitar o gerenciamento de jardins, permitindo organizar plantas, espécies, funcionários e movimentações de estoque em um único ambiente.
 
-## Funcionalidades
-- Cadastro de plantas com espécie e funcionário digitados no formulário.
-- Espécies e funcionários são criados automaticamente quando ainda não existem.
-- Foto opcional por planta (JPG, PNG ou WEBP, até 5 MB).
-- Quantidade inicial registrada automaticamente como entrada.
-- Estoque calculado por entradas menos saídas.
-- Registro de entradas e saídas com validação para impedir saída maior que o estoque.
-- Histórico das últimas movimentações.
-- Pesquisa por espécie e localização.
-- Edição de espécie, localização e observações.
-- Painel de resumo e exportação CSV.
+O projeto utiliza **Node.js, Express, MySQL, HTML, CSS e JavaScript**, com uma interface intuitiva e identidade visual baseada em tons de verde.
 
-## 1. Requisitos
-- Node.js instalado.
-- MySQL 8 ou compatível.
-- VS Code (opcional, recomendado).
+## 🎯 Objetivo do projeto
 
-## 2. Criar o banco
-1. Abra o MySQL Workbench.
-2. Abra `database.sql`.
-3. Execute o script inteiro (ícone de raio).
-4. O banco `jardim` e as tabelas serão criados.
+O Jardim Verde foi desenvolvido com o objetivo de oferecer uma solução para o controle e a organização de jardins, facilitando o acompanhamento das plantas cadastradas, o gerenciamento de estoque e o registro das atividades realizadas pelos funcionários.
 
-Atenção: este projeto foi preparado para um banco novo. Se você já tem um banco antigo chamado `jardim`, faça um backup antes. O script usa `CREATE TABLE IF NOT EXISTS` e não apaga suas tabelas antigas; se elas tiverem estrutura diferente, será preciso conferir antes de usar.
+## ✨ Funcionalidades
 
-## 3. Configurar o projeto
-1. Extraia o ZIP.
-2. Abra a pasta `Sistema_Jardim_Reiniciado` no VS Code.
-3. Copie `.env.example` e renomeie a cópia para `.env`.
-4. Abra `.env` e informe a senha correta do MySQL em `DB_PASSWORD`.
-5. No terminal do VS Code, confirme que está na pasta principal do projeto.
+### 📊 Visão geral
 
-## 4. Instalar e iniciar
+- Painel com indicadores gerais do jardim.
+- Total de plantas cadastradas.
+- Quantidade de unidades disponíveis em estoque.
+- Total de espécies cadastradas.
+- Quantidade de funcionários.
+- Visualização das movimentações recentes.
+- Atalhos para as principais funcionalidades.
+
+### 🌱 Gerenciamento de plantas
+
+- Cadastro de plantas.
+- Identificação por espécie.
+- Registro de localização.
+- Informações sobre origem e descrição.
+- Campo para observações.
+- Anexar fotografias das plantas.
+- Consultar, pesquisar, editar e excluir registros.
+
+### 📦 Controle de estoque
+
+- Registro de entradas de plantas.
+- Registro de saídas de plantas.
+- Identificação do funcionário responsável.
+- Registro de data e motivo da movimentação.
+- Consulta da quantidade disponível por planta.
+
+### 📋 Histórico e relatórios
+
+- Histórico de entradas e saídas.
+- Consulta das movimentações realizadas.
+- Filtros por período.
+- Filtro por tipo de movimentação.
+- Pesquisa por planta ou funcionário.
+- Exportação de relatórios para Excel.
+
+### 👥 Gerenciamento de funcionários
+
+- Cadastro de funcionários.
+- Registro de nome, cargo e telefone.
+- Consulta da equipe cadastrada.
+
+### 🌳 Gerenciamento de espécies
+
+- Cadastro de espécies.
+- Registro da origem.
+- Descrição das espécies.
+- Consulta do catálogo cadastrado.
+
+## 🛠️ Tecnologias utilizadas
+
+**Frontend**
+
+- HTML5
+- CSS3
+- JavaScript
+
+**Backend**
+
+- Node.js
+- Express
+- Multer
+- ExcelJS
+
+**Banco de dados**
+
+- MySQL
+- mysql2
+
+**Ferramentas**
+
+- Visual Studio Code
+- Git e GitHub
+- MySQL Workbench
+
+## 📁 Estrutura do projeto
+
+```text
+Jardim-Verde/
+│
+├── public/
+│   ├── index.html
+│   ├── style.css
+│   └── app.js
+│
+├── uploads/
+│   └── .gitkeep
+│
+├── database.sql
+├── server.js
+├── package.json
+├── package-lock.json
+├── .env.example
+├── .gitignore
+└── README.md
+```
+
+## ⚙️ Como executar o projeto
+
+### 1. Pré-requisitos
+
+Antes de iniciar, tenha instalado:
+
+- Node.js
+- MySQL Server
+- Visual Studio Code
+
+### 2. Clonar o repositório
+
+```bash
+git clone URL_DO_SEU_REPOSITORIO
+```
+
+Entre na pasta do projeto:
+
+```bash
+cd Jardim-Verde
+```
+
+### 3. Instalar as dependências
+
 ```bash
 npm install
+```
+
+### 4. Configurar o banco de dados
+
+Abra o MySQL Workbench e execute o conteúdo do arquivo:
+
+```text
+database.sql
+```
+
+Isso criará a estrutura inicial do banco de dados.
+
+### 5. Configurar as variáveis de ambiente
+
+Crie um arquivo chamado `.env` na raiz do projeto, utilizando o `.env.example` como referência.
+
+Preencha as configurações de conexão com o MySQL de acordo com seu ambiente.
+
+**Importante:** o arquivo `.env` contém configurações locais e não deve ser enviado ao GitHub.
+
+### 6. Iniciar o sistema
+
+No terminal, execute:
+
+```bash
 npm start
 ```
 
-Abra no navegador: http://localhost:3000
+Depois, acesse no navegador:
 
-## 5. Teste
-Cadastre uma planta com espécie, quantidade, localização e funcionário. A foto é opcional.
-Se o nome da espécie ou funcionário ainda não existir, o sistema cria o cadastro automaticamente.
-A planta aparece no inventário e a quantidade entra no estoque.
+```text
+http://localhost:3000
+```
 
-## Pastas
-- `public/`: HTML, CSS e JavaScript do navegador.
-- `uploads/`: fotos enviadas pelo usuário.
-- `database.sql`: estrutura do banco.
-- `server.js`: API e conexão MySQL.
-- `.env`: configurações locais, não compartilhe nem envie ao GitHub.
+## 🗄️ Banco de dados
 
-## Observações
-- O estoque não é digitado manualmente: ele é calculado pelo histórico de movimentações.
-- Cadastros com movimentações não são excluídos, para preservar o histórico.
-- As fotos ficam no computador/servidor na pasta `uploads/`; faça backup dessa pasta junto com o banco.
+O sistema utiliza o MySQL para armazenar e organizar as informações.
+
+As principais tabelas são:
+
+| Tabela          | Responsabilidade                       |
+| --------------- | -------------------------------------- |
+| `plantas`       | Armazena os registros das plantas.     |
+| `especies`      | Armazena as espécies cadastradas.      |
+| `funcionarios`  | Armazena os funcionários.              |
+| `movimentacoes` | Registra entradas e saídas do estoque. |
+
+O estoque disponível é calculado considerando as entradas e saídas registradas no sistema.
+
+## 📊 Exportação de relatórios
+
+O sistema permite exportar informações para uma planilha Excel, facilitando a consulta e o acompanhamento das movimentações e do estoque.
+
+O relatório possui informações organizadas em abas para facilitar a análise dos dados.
+
+## 🎨 Interface
+
+A interface foi desenvolvida com foco em organização, facilidade de utilização e identificação visual.
+
+Características:
+
+- Identidade visual em tons de verde.
+- Menu lateral para navegação.
+- Telas separadas por funcionalidade.
+- Cartões com indicadores.
+- Formulários organizados.
+- Tabelas para consulta de informações.
+- Layout adaptável a diferentes tamanhos de tela.
+
+## 🔒 Observações
+
+- As informações são armazenadas no banco de dados MySQL.
+- As fotografias das plantas são armazenadas na pasta `uploads`.
+- O arquivo `.env` e a pasta `node_modules` não devem ser enviados ao repositório.
+- O sistema precisa do servidor Node.js e do MySQL em funcionamento para operar corretamente.
+
+## 👨‍💻 Desenvolvimento
+
+Projeto desenvolvido com o objetivo de aplicar conhecimentos de desenvolvimento web, integração entre frontend e backend, modelagem de banco de dados e gerenciamento de informações.
+
+---
+
+**🌿 Jardim Verde — Organização, controle e cuidado com o jardim.**
